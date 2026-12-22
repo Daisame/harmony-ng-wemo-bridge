@@ -1,7 +1,7 @@
 {
   "id": "wemo-bridge",
   "name": "Alexa local bridge (WeMo)",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "author": "Daisame",
   "description": "Shows each activity to Alexa on the local network as a WeMo switch.",
   "entrypoint": "bin/wemod"

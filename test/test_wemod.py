@@ -61,6 +61,33 @@ def own_address(binary):
     check("finds a real LAN address by itself (" + line + ")", bool(line) and not line.split()[-1].startswith("127."))
 
 
+def prefix_run(binary):
+    """A prefix file puts its text in front of every switch name, is reread, and cannot break the XML."""
+    state["acts"] = [{"id": "111", "name": "Watch TV"}, {"id": "222", "name": 'Music & "Radio"'}]
+    state["current"] = "-1"
+    d = tempfile.mkdtemp(); base = BASE + 1000
+    open(f"{d}/prefix", "w").write("lounge-\n")
+    e = dict(env, WEMO_STATE=f"{d}/ports", WEMO_PORT_BASE=str(base), WEMO_SSDP_PORT=str(SSDP + 1))
+    p = subprocess.Popen([binary], env=e, stdout=subprocess.DEVNULL)
+    def name(port):
+        x = urllib.request.urlopen(f"http://127.0.0.1:{port}/setup.xml", timeout=5).read().decode()
+        return x.split("<friendlyName>")[1].split("</friendlyName>")[0]
+    try:
+        time.sleep(1)
+        check("prefix: file text goes in front of the name", name(base) == "lounge-Watch TV")
+        check("prefix: every activity gets it", name(base + 1) == 'lounge-Music &amp; "Radio"')
+        soap(base, "SetBinaryState", 1)
+        check("prefix: the switch still starts the right activity", state["calls"][-1] == ("/api/activity-start", '{"activity":"111"}'))
+        open(f"{d}/prefix", "w").write('<b>"x&y"</b>-\n')
+        time.sleep(11)
+        check("prefix: unsafe characters dropped, edit picked up", name(base) == "bxy/b-Watch TV")
+        os.remove(f"{d}/prefix")
+        time.sleep(11)
+        check("prefix: file removed means no prefix", name(base) == "Watch TV")
+    finally:
+        p.terminate(); p.wait(timeout=5)
+
+
 srv = HTTPServer(("127.0.0.1", API), Hub)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 tmp = tempfile.mkdtemp()
@@ -104,6 +131,7 @@ try:
 finally:
     proc.terminate(); proc.wait(timeout=5)
 own_address(sys.argv[1])
+prefix_run(sys.argv[1])
 srv.shutdown()
 print("failures:", failures)
 sys.exit(1 if failures else 0)

@@ -1,6 +1,8 @@
 /* wemod: shows each Harmony-NG activity to Alexa as a WeMo switch on the LAN.
  * Turn on starts the activity. Turn off powers off, only if that activity is the running one.
  * Single thread, no libraries. Talks to the Hub's own API on 127.0.0.1 (always admin there).
+ * Prefix: if the file "prefix" (one line, beside the ports file) exists, its text goes in front of every
+ * switch name, e.g. "lounge-" gives "lounge-Watch TV". It is read again at each refresh.
  * Test overrides (environment): WEMO_API_PORT, WEMO_PORT_BASE, WEMO_SSDP_PORT, WEMO_STATE, WEMO_IP */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -27,7 +29,7 @@
 #define GROUP "239.255.255.250"
 #define BODY_MAX 131072
 
-struct dev { char id[32], name[96], serial[20]; int port, fd; };
+struct dev { char id[32], name[160], serial[20]; int port, fd; };
 struct pending { long long due; struct sockaddr_in to; int dev; char st[48]; };
 
 static struct dev devs[MAX_DEV];
@@ -175,6 +177,29 @@ static int jtext(const char *obj, const char *key, char *out, size_t cap) {
     return n > 0;
 }
 
+/* ---- name prefix: set per Hub, so two Hubs on one Echo account stay apart ---- */
+
+static char prefix[33];
+
+/* Reads the first line of "prefix" next to the ports file: at most 32 printable characters,
+ * none of which is a quote, angle bracket or ampersand. A missing or empty file means no prefix. */
+static void load_prefix(void) {
+    char path[512], line[128] = "";
+    const char *slash = strrchr(state_file, '/');
+    snprintf(path, sizeof(path), "%.*s/prefix", slash ? (int)(slash - state_file) : 0, state_file);
+    if (!slash) snprintf(path, sizeof(path), "prefix");
+    FILE *f = fopen(path, "r");
+    prefix[0] = 0;
+    if (!f) return;
+    if (fgets(line, sizeof(line), f)) {
+        size_t n = 0;
+        for (const char *c = line; *c && *c != '\n' && *c != '\r' && n < sizeof(prefix) - 1; c++)
+            if ((unsigned char)*c >= 32 && (unsigned char)*c < 127 && !strchr("\"<>&\\", *c)) prefix[n++] = *c;
+        prefix[n] = 0;
+    }
+    fclose(f);
+}
+
 /* Reads the activity list. Returns the count, or -1 if the Hub could not be read. */
 static int read_activities(struct dev *out) {
     char *body = api("GET", "/api/activities", NULL);
@@ -182,14 +207,18 @@ static int read_activities(struct dev *out) {
     const char *a = jmember(body, "activities");
     if (!a || *a != '[') return -1;
     int n = 0;
+    load_prefix();
     const char *p = ws(a + 1);
     while (*p == '{' && n < MAX_DEV) {
         struct dev d;
+        char raw[96];
         memset(&d, 0, sizeof(d));
         d.fd = -1;
-        if (jtext(p, "id", d.id, sizeof(d.id)) && jtext(p, "name", d.name, sizeof(d.name)) &&
-            d.name[0] && strcmp(d.id, "-1") != 0 && !strpbrk(d.id, "\"\\ "))
+        if (jtext(p, "id", d.id, sizeof(d.id)) && jtext(p, "name", raw, sizeof(raw)) &&
+            raw[0] && strcmp(d.id, "-1") != 0 && !strpbrk(d.id, "\"\\ ")) {
+            snprintf(d.name, sizeof(d.name), "%s%s", prefix, raw);
             out[n++] = d;
+        }
         p = jskip(p);
         if (!p) return -1;
         p = ws(p);

@@ -5,6 +5,7 @@ as a WeMo switch on the local network. No Home Assistant, skill or server is nee
 
 - "Turn on <activity>" starts it. "Turn off <activity>" powers off, only if that activity is the running one.
 - Discovery: SSDP on UDP 1900. One HTTP port per activity, from 12340; an activity keeps its port.
+- Optional name prefix: put one line in `/data/harmony/plugin-data/wemo-bridge/prefix` (for example `lounge-`) and every switch is named `lounge-<activity>`. Up to 32 characters, no quotes, angle brackets, ampersand or backslash; read again every 10 seconds; no file means no prefix. It keeps two Hubs on one Echo apart.
 - Talks to the Hub's API on 127.0.0.1, so it holds no password or token.
 - Anyone on the same network can use the switches: WeMo has no authentication.
 
