@@ -3,6 +3,7 @@
   "name": "Alexa local bridge (WeMo)",
   "version": "0.1.3",
   "author": "Daisame",
-  "description": "Shows each activity to Alexa on the local network as a WeMo switch.",
-  "entrypoint": "bin/wemod"
+  "description": "Shows each activity to Alexa on the local network as a WeMo switch, with no Home Assistant or cloud service of your own.",
+  "entrypoint": "bin/wemod",
+  "homepage": "https://github.com/Daisame/harmony-ng-wemo-bridge"
 }
